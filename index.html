@@ -64,7 +64,7 @@ main{max-width:1240px;margin:auto;padding:18px max(4vw,16px)}
 .ci input{width:110px;min-height:36px;text-align:right;padding:4px 8px}
 .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:#e6f0ff;color:var(--acc2);margin-left:4px;vertical-align:middle}
 .tag.g{background:#e7f6ee;color:#1a7a43}
-.sug{margin-top:10px;font-size:14px;color:var(--mute)}.sug button{min-height:36px;margin:4px 4px 0 0;font-size:14px}
+.sug{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}.sug[hidden]{display:none}.sug label{font-size:14px;color:var(--mute)}.sug .note{margin:8px 0 0}
 .up{margin-top:8px;font-size:14px;color:var(--acc2);font-weight:600}
 .note{font-size:13px;color:var(--mute);margin:10px 0}
 .warn{background:#eaf2ff;color:#0b3d91;border-radius:10px;padding:10px 12px;font-size:13px;margin-top:10px}
@@ -174,7 +174,11 @@ th{font-size:13px;color:var(--mute);font-weight:600}td.num,th.num{text-align:rig
         <input id="c-q" placeholder="Ej: 17 pro max, enchufe, funda" autocomplete="off">
         <div id="c-res"></div>
         <div id="c-cart"></div>
-        <div id="c-sug" class="sug"></div>
+        <div id="c-sug" class="sug" hidden>
+          <label for="c-acc">Súmale un accesorio</label>
+          <input id="c-acc" placeholder="Funda, lámina, cargador…" autocomplete="off">
+          <div id="c-acc-res"></div>
+        </div>
       </div>
       <div class="panel">
         <h3>AppleCare+</h3>
@@ -369,7 +373,7 @@ let P = clone(DEF);          // precios
 let PROD = [];               // productos creados
 let isAdmin = false, hasCloudPrices = false;
 let nombre = ls.get("cot-nombre") || "";
-const S = { cart: [], ac: -1, acPlan: "no", osItem: 0, osPlan: "no", tiOn: false, tiModel: "iPhone 15 Pro", ti: -1, g: "a", banco: "Santander", n: 12, q: "", acCat: "iPhone", acOpen: -1, tiOpen: "", tiSel: -1, qBanco: "Santander", qTipo: "madre", npCat: "Accesorio" };
+const S = { cart: [], ac: -1, acPlan: "no", osItem: 0, osPlan: "no", tiOn: false, tiModel: "iPhone 15 Pro", ti: -1, g: "a", banco: "Santander", n: 12, q: "", acCat: "iPhone", acOpen: -1, tiOpen: "", tiSel: -1, qBanco: "Santander", qTipo: "madre", npCat: "Accesorio", accQ: "" };
 let E = null, dirty = false; // copia editable de admin
 
 // ---------- backend ----------
@@ -481,11 +485,19 @@ function renderCart(){
   $("c-cart").querySelectorAll("[data-price]").forEach(inp => { inp.oninput = () => { S.cart[+inp.dataset.price].p = num(inp.value); calc(); }; inp.onblur = () => cot(); });
 }
 function renderSug(){
-  const accs = PROD.filter(p => p.cat === "Accesorio" && !S.cart.some(c => c.key === "pr:" + p.id)).slice(0, 4);
-  if (!isMadre()) { $("c-sug").innerHTML = ""; return; }
-  if (!accs.length) { $("c-sug").innerHTML = S.cart.some(c => c.cat === "Accesorio") ? "" : "Tip: crea accesorios (funda, lámina, cargador) y te los sugiero aquí para subir el UPB."; return; }
-  $("c-sug").innerHTML = "Súmale a la boleta: " + accs.map((p, k) => `<button data-s="${k}">+ ${esc(p.n)} ${clp(p.p)}</button>`).join("");
-  $("c-sug").querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const p = accs[+b.dataset.s]; addToCart({ key: "pr:" + p.id, n: p.n, p: p.p, cat: p.cat }); });
+  const box = $("c-sug");
+  box.hidden = !isMadre();
+  if (box.hidden) { S.accQ = ""; $("c-acc").value = ""; $("c-acc-res").innerHTML = ""; return; }
+  const q = (S.accQ || "").toLowerCase().trim();
+  if (!q) { $("c-acc-res").innerHTML = ""; return; }
+  const r = PROD.filter(p => p.cat === "Accesorio" && String(p.n).toLowerCase().includes(q)).slice(0, 6);
+  $("c-acc-res").innerHTML = r.length
+    ? `<div class="res">` + r.map((p, k) => `<div class="r"><span><b>${esc(p.n)}</b><small>${p.p ? clp(p.p) : "sin precio"}</small></span><button class="plus" data-acc="${k}" aria-label="Agregar ${esc(p.n)}">+</button></div>`).join("") + `</div>`
+    : `<p class="note">No hay accesorios con "${esc(S.accQ.trim())}". Puedes crearlo en el buscador de arriba.</p>`;
+  $("c-acc-res").querySelectorAll("[data-acc]").forEach(b => b.onclick = () => {
+    const p = r[+b.dataset.acc]; S.accQ = ""; $("c-acc").value = "";
+    addToCart({ key: "pr:" + p.id, n: p.n, p: p.p, cat: p.cat });
+  });
 }
 function fillSelects(){
   // AppleCare
@@ -559,6 +571,7 @@ function calc(){
 function cot(){ renderSearch(); renderCart(); renderSug(); fillSelects(); calc(); }
 
 $("c-q").oninput = e => { S.q = e.target.value; renderSearch(); };
+$("c-acc").oninput = e => { S.accQ = e.target.value; renderSug(); };
 $("a-eq").onchange = e => { S.ac = +e.target.value; S.acPlan = "no"; cot(); };
 $("a-plan").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.acPlan = b.dataset.p; cot(); };
 $("t-on").onchange = e => { S.tiOn = e.target.checked; cot(); };
@@ -568,7 +581,7 @@ $("t-grado").onclick = e => { const b = e.target.closest("button"); if (!b) retu
 $("b-banco").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.banco = b.dataset.b; S.n = 99; cot(); };
 $("b-n").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.n = +b.dataset.n; cot(); };
 $("r-copy").onclick = async () => { try { await navigator.clipboard.writeText(lastText); toast("Cotización copiada"); } catch(e) { toast("No se pudo copiar"); } };
-$("r-new").onclick = () => { Object.assign(S, { cart: [], ac: -1, acPlan: "no", osItem: 0, osPlan: "no", tiOn: false, g: "a", q: "" }); $("c-q").value = ""; cot(); toast("Cotización nueva"); };
+$("r-new").onclick = () => { Object.assign(S, { accQ: "", cart: [], ac: -1, acPlan: "no", osItem: 0, osPlan: "no", tiOn: false, g: "a", q: "" }); $("c-q").value = ""; $("c-acc").value = ""; cot(); toast("Cotización nueva"); };
 
 // ---------- bodega ----------
 const norm = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toLowerCase().trim();
